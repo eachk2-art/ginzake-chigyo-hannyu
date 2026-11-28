@@ -108,12 +108,33 @@ export function makeModel(hist, ikebaId, date) {
     wait: pick(waitOf(ownSea), waitOf(own), SEASON_MIN.wait),
     travelFor: (point) => pick(travelOf(ownSea, point), travelOf(own, point), SEASON_MIN.travel),
     startUsual: pick(gSea?.start?.all, gAll?.start?.all, SEASON_MIN.start),
+    startRain: pick(kindOf(gSea, '雨'), kindOf(gAll, '雨'), SEASON_MIN.start),
     startSnow: pick(kindOf(gSea, '除雪あり'), kindOf(gAll, '除雪あり'), SEASON_MIN.start),
     corr: computeCorrections(hist.studies, hist.arrival).byRoute,
   };
 }
 
 const srcText = (x) => `${x.src} ${x.n}件`;
+
+/**
+ * 数量ごとの記録（中央値）から「数量によらない時間＋1tあたりの時間」の線を引く（★11/28）
+ * 積込には網寄せ・準備のように数量によらずかかる時間があるので、1tあたりを単純に掛けるより実際に近い。
+ * 2つ以上の数量（1,000kg と 1,500kg など）に記録があるときだけ。件数で重みをつける
+ */
+function fitLine(bands, key) {
+  const pts = Array.from(bands.entries()).filter(([, s]) => s && s.n >= 2);
+  if (pts.length < 2) return null;
+  let W = 0, X = 0, Y = 0;
+  pts.forEach(([kg, s]) => { W += s.n; X += s.n * kg; Y += s.n * s[key]; });
+  const mx = X / W, my = Y / W;
+  let num2 = 0, den = 0;
+  pts.forEach(([kg, s]) => { num2 += s.n * (kg - mx) * (s[key] - my); den += s.n * (kg - mx) ** 2; });
+  if (den === 0) return null;
+  const b = num2 / den;
+  const a = my - b * mx;
+  if (b <= 0 || a < 0) return null; // 数量が増えても時間が延びない・マイナスになる線は使わない
+  return { a, b, kgs: pts.map(([kg]) => kg), n: pts.reduce((t, [, s]) => t + s.n, 0) };
+}
 
 /** 1台の積込時間 {med, late, basis} */
 function loadDur(model, kg) {
@@ -122,15 +143,29 @@ function loadDur(model, kg) {
   if (sea && sea.n >= SEASON_MIN.band) return { med: sea.median, late: sea.q3, basis: `${b.toLocaleString()}kgの記録（今シーズン ${sea.n}件）` };
   const all = b ? model.bandsAll.get(b) : null;
   if (all && all.n >= 2) return { med: all.median, late: all.q3, basis: `${b.toLocaleString()}kgの記録（直近2年 ${all.n}件）` };
-  const k = num(kg) / 1000;
+  const k = num(kg);
+  // その数量の記録が足りないときは、ほかの数量の記録から線を引く（今シーズン → 直近2年の順）
+  for (const [bands, label] of [[model.bandsSea, '今シーズン'], [model.bandsAll, '直近2年']]) {
+    const lm = fitLine(bands, 'median');
+    if (!lm) continue;
+    const lq = fitLine(bands, 'q3') || lm;
+    const med = Math.round(lm.a + lm.b * k);
+    const late = Math.max(med, Math.round(lq.a + lq.b * k));
+    return {
+      med,
+      late,
+      basis: `${lm.kgs.map((x) => `${x.toLocaleString()}kg`).join('・')}の記録から数量に合わせて計算（準備など約${Math.round(lm.a)}分＋1tあたり約${Math.round(lm.b * 1000)}分／${label} ${lm.n}件）`,
+    };
+  }
+  const t = k / 1000;
   if (model.perTon) {
     return {
-      med: Math.round(model.perTon.median * k),
-      late: Math.round(model.perTon.q3 * k),
+      med: Math.round(model.perTon.median * t),
+      late: Math.round(model.perTon.q3 * t),
       basis: `1tあたり ${hm(model.perTon.median)}で計算（${srcText(model.perTon)}）`,
     };
   }
-  return { med: Math.round(DEFAULTS.perTonMin * k), late: Math.round(DEFAULTS.perTonMin * 1.25 * k), basis: `記録なし（仮に1t ${DEFAULTS.perTonMin}分）`, guess: true };
+  return { med: Math.round(DEFAULTS.perTonMin * t), late: Math.round(DEFAULTS.perTonMin * 1.25 * t), basis: `記録なし（仮に1t ${DEFAULTS.perTonMin}分）`, guess: true };
 }
 
 /**

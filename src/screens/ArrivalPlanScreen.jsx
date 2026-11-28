@@ -11,7 +11,7 @@ import { ikebaName, vehicleWithCarrier, deliveryDestName, kaimenPersonName } fro
 import { isAdmin } from '../lib/roles';
 import { num, kgText, pointsOfKaimen, ikebaOrderIndex } from '../lib/planUtils';
 import { hm } from '../lib/travel';
-import { enrich, routeTable, clock, orderLabel } from '../lib/arrival';
+import { enrich, clock } from '../lib/arrival';
 import { makeModel, simulate, ceil5, corrText } from '../lib/arrivalPlan';
 
 /**
@@ -172,6 +172,7 @@ export default function ArrivalPlanScreen({ initialDate, initialIkebaId, onClose
   const model = useMemo(() => (hist && ikebaId ? makeModel(hist, ikebaId, date) : null), [hist, ikebaId, date]);
   const usual = model?.startUsual || null;
   const snowStart = model?.startSnow || null;
+  const rainStart = model?.startRain || null;
 
   // 新しく検討するときは、1車目の積込開始に「ふだん」の目安を入れておく
   useEffect(() => {
@@ -183,12 +184,7 @@ export default function ArrivalPlanScreen({ initialDate, initialIkebaId, onClose
   const inputRuns = runs.map((r) => ({ 配送先ID: r.pointId, vehicles: r.vehicles.map((v) => ({ kg: v.kg })), travelOvr: r.travelOvr }));
   const sim = model ? simulate(model, inputRuns, start) : { runs: [], common: [] };
   const results = sim.runs;
-  const actualRoutes = useMemo(() => (hist ? routeTable(hist.arrival.filter((x) => x['池場ID'] === ikebaId)) : []), [hist, ikebaId]);
   const compById = new Map((loaded?.comp || []).map((p) => [p['搬入予定ID'], p]));
-  const startMin = (() => {
-    const m = String(start).match(/^(\d{1,2}):(\d{2})/);
-    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-  })();
 
   const vehicleName = (id) => (id ? vehicleWithCarrier(masters, id) : '車輌未定');
   // 計算の根拠（画面に出し、保存もする）
@@ -352,6 +348,17 @@ export default function ArrivalPlanScreen({ initialDate, initialIkebaId, onClose
               ふだん {clock(usual.median)}
             </button>
           )}
+          {rainStart && (
+            <button
+              style={chipStyle}
+              onClick={() => {
+                setStart(pad(clock(rainStart.median)));
+                setStartBasis(`雨の日（${rainStart.src} ${rainStart.n}日の中央値）`);
+              }}
+            >
+              雨の日 {clock(rainStart.median)}
+            </button>
+          )}
           {snowStart && (
             <button
               style={chipStyle}
@@ -372,8 +379,6 @@ export default function ArrivalPlanScreen({ initialDate, initialIkebaId, onClose
         runs.map((r, i) => {
           const res = results[i];
           const points = r.kaimenId ? pointsOfKaimen(masters, r.kaimenId) : [];
-          const order = orderLabel(i + 1);
-          const actual = actualRoutes.find((x) => x.point === r.pointId)?.rows.find((x) => x.order === order);
           const cp = r.planId ? compById.get(r.planId) : null;
           const eta = etaDone[r.planId] || cp?.['到着予定時刻'] || '';
           const suggest = res?.arrive != null ? pad(clock(ceil5(res.arrive + 15))) : '';
@@ -491,11 +496,6 @@ export default function ArrivalPlanScreen({ initialDate, initialIkebaId, onClose
                     </>
                   ) : (
                     <div style={{ color: 'var(--c-warn)' }}>{r.pointId ? 'この池場からこの浜への移動時間の記録がありません。移動時間（分）を入れてください。' : '浜を選んでください。'}</div>
-                  )}
-                  {actual && startMin !== null && (
-                    <div style={dim}>
-                      これまでの実績：{order}は1車目の開始から {hm(actual.s.median)}で到着（{actual.s.n}件）→ {clock(startMin + actual.s.median)}ごろ
-                    </div>
                   )}
                   {cp && (
                     <div style={{ marginTop: 6, borderTop: '1px solid var(--c-border)', paddingTop: 6 }}>

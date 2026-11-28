@@ -116,7 +116,8 @@ export function startsByIkeba(list) {
   });
   const out = {};
   Array.from(m.values()).forEach((d) => {
-    if (!out[d.ikeba]) out[d.ikeba] = { all: [], 雪以外: [], '雪（除雪なし）': [], 除雪あり: [] };
+    if (!out[d.ikeba]) out[d.ikeba] = { all: [] };
+    if (!out[d.ikeba][d.kind]) out[d.ikeba][d.kind] = [];
     out[d.ikeba].all.push(d.t);
     out[d.ikeba][d.kind].push(d.t);
   });

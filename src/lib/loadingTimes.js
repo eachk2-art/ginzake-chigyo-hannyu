@@ -93,19 +93,22 @@ export function buildLoading(runs) {
   });
 }
 
-/** 天候・除雪の区分（1車目の積込開始・到着の見込みで使う） */
+/** 天候・除雪の区分（1車目の積込開始・到着の振返り・到着時刻の検討で使う）★11/28 雨を分けた */
 export function snowKind(snow, weather) {
   if (snow) return '除雪あり';
   if (weather === '雪') return '雪（除雪なし）';
-  return '雪以外';
+  if (weather === '雨') return '雨';
+  if (weather === '晴れ' || weather === '曇り') return '晴れ・曇り';
+  return '天候の記録なし';
 }
-export const SNOW_KINDS = ['雪以外', '雪（除雪なし）', '除雪あり'];
+export const SNOW_KINDS = ['晴れ・曇り', '雨', '雪（除雪なし）', '除雪あり', '天候の記録なし'];
+export const BASE_KIND = '晴れ・曇り';
 
 /**
  * 1車目の積込開始の傾向（★2026-11-27）：その池場のその日の、いちばん早い積込開始
- * 戻り値：{ all, kinds: [{label, s}], months: [{label, s}], snowDelay } または null
+ * 戻り値：{ all, kinds: [{label, s}], months: [{label, s}], delays: [{label, min}], snowDelay } または null
  *   s は「0時からの分」の中央値など（表示は hmShort で 6:30 の形）
- *   snowDelay … 除雪ありの日が、雪以外の日より何分遅いか（中央値どうしの差）
+ *   delays … 雨・雪・除雪の日が、晴れ・曇りの日より何分遅いか（中央値どうしの差）。snowDelay は除雪ありの分
  */
 export function firstStartSummary(days) {
   const ds = (days || []).filter((d) => d.firstMin !== null && d.firstMin !== undefined);
@@ -121,12 +124,16 @@ export function firstStartSummary(days) {
   const months = Array.from(mm.entries())
     .sort((a, b) => ((a[0] + 3) % 12) - ((b[0] + 3) % 12))
     .map(([m, vals]) => ({ label: `${m}月`, s: stats(vals) }));
-  const base = kinds.find((k) => k.label === '雪以外')?.s;
+  const base = kinds.find((k) => k.label === BASE_KIND)?.s;
   const snow = kinds.find((k) => k.label === '除雪あり')?.s;
+  const delays = base
+    ? kinds.filter((k) => ['雨', '雪（除雪なし）', '除雪あり'].includes(k.label)).map((k) => ({ label: k.label, min: k.s.median - base.median, n: k.s.n }))
+    : [];
   return {
     all: stats(ds.map((d) => d.firstMin)),
     kinds,
     months,
+    delays,
     snowDelay: base && snow ? snow.median - base.median : null,
   };
 }

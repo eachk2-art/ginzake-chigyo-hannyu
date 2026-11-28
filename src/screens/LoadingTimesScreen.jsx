@@ -125,9 +125,13 @@ export default function LoadingTimesScreen() {
                         cells: [k.label, `${hmShort(k.s.median)}ごろ`, hmShort(k.s.min), hmShort(k.s.max), `${hmShort(k.s.q1)}〜${hmShort(k.s.q3)}`, `${k.s.n}日${k.s.n < FEW ? '（参考）' : ''}`],
                       }))}
                     />
-                    {g.start.snowDelay !== null && (
+                    {g.start.delays.length > 0 && (
                       <div style={{ fontSize: 13, color: 'var(--c-text-2)', margin: '2px 0 6px' }}>
-                        除雪ありの日は、雪以外の日より {g.start.snowDelay >= 0 ? `約${hm(g.start.snowDelay)}遅い` : `約${hm(-g.start.snowDelay)}早い`}（中央値どうしの差）
+                        晴れ・曇りの日とくらべて：
+                        {g.start.delays
+                          .map((d) => `${d.label}の日は${d.min >= 0 ? `約${hm(d.min) || '0分'}遅い` : `約${hm(-d.min)}早い`}${d.n < FEW ? '（参考）' : ''}`)
+                          .join('／')}
+                        （中央値どうしの差）
                       </div>
                     )}
                     {g.start.months.length > 1 && (
@@ -140,7 +144,7 @@ export default function LoadingTimesScreen() {
                       />
                     )}
                     <div style={{ fontSize: 12, color: 'var(--c-text-3)', margin: '2px 0 4px' }}>
-                      除雪は、池場日誌の「除雪あり」で分けています（入れていない日は、天候が雪なら「雪（除雪なし）」）。
+                      天候は池場日誌の天候、除雪は池場日誌の「除雪あり」で分けています（除雪を入れていない雪の日は「雪（除雪なし）」）。
                     </div>
                   </>
                 )}
