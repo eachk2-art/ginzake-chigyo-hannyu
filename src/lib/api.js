@@ -200,6 +200,15 @@ export const getArrivalStudy = (auth, date, ikebaId) => callAction('getArrivalSt
 export const saveArrivalStudy = (auth, date, ikebaId, data) => callAction('saveArrivalStudy', { date, ikebaId, data }, auth);
 export const getArrivalStudyFlags = (auth, dateFrom, dateTo) => callAction('getArrivalStudyFlags', { dateFrom, dateTo }, auth);
 export const getArrivalStudies = (auth, dateFrom, dateTo) => callAction('getArrivalStudies', { dateFrom, dateTo }, auth);
+// 予定の一元編集（★2026-11-29、管理者）。error.code：MERGE_CONFIRM（まとめますか）／ALLOC_OVER（割当が数量を超える）
+export const editPlanCore = (auth, planId, data, vehicleMode = 'keep', merge = false) =>
+  callAction('editPlanCore', { planId, data, vehicleMode, merge }, auth);
+export const undoPlanEdit = (auth, token) => callAction('undoPlanEdit', { token }, auth);
+export const restorePlan = (auth, planId) => callAction('restorePlan', { planId }, auth);
+export const shiftDayPlans = (auth, date, newDate) => callAction('shiftDayPlans', { date, newDate }, auth);
+// ギンザケ搬入予定表の印刷の記録（★2026-11-29、太協・管理者）
+export const markKaimenPrinted = (auth, kaimenId, lastUpdated) => callAction('markKaimenPrinted', { kaimenId, lastUpdated }, auth);
+export const getKaimenPrintFlags = (auth) => callAction('getKaimenPrintFlags', {}, auth);
 
 // ---- 集計ダッシュボード（SCR-130、太協・管理者）★2026-11-06 ----
 export const getDashboard = (auth, params) => callAction('getDashboard', params || {}, auth);

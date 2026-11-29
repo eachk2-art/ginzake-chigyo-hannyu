@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useMasters } from '../context/MasterContext';
-import { getPlanTree } from '../lib/api';
-import { formatSlashJP, seasonRangeFromTargets } from '../lib/dateUtils';
+import { getPlanTree, shiftDayPlans } from '../lib/api';
+import { isAdmin } from '../lib/roles';
+import DayPlanEditor from '../components/plan/DayPlanEditor';
+import { formatSlashJP, formatJP, seasonRangeFromTargets } from '../lib/dateUtils';
 import { ErrorMsg, LoadingMsg } from '../components/UI';
 import BusyButton from '../components/BusyButton';
 import { buildZentai, targetsInRange, tOf } from '../lib/zentai';
@@ -26,6 +28,10 @@ export default function ZentaiScreen({ nav }) {
   const [tree, setTree] = useState(null);
   const [error, setError] = useState('');
   const [xError, setXError] = useState('');
+  // ★2026-11-29 管理者：セルを押すとその日・その生産者の予定の編集（空欄なら新しい予定）。日付を押すとその日を丸ごとずらす
+  const admin = isAdmin(auth.role);
+  const [editor, setEditor] = useState(null); // { date, kaimenId }
+  const [shift, setShift] = useState(null); // { date, to, error, result }
 
   const load = useCallback(() => {
     if (!from || !to || from > to) return;
@@ -39,6 +45,12 @@ export default function ZentaiScreen({ nav }) {
   useEffect(() => {
     load();
   }, [load]);
+  // 直したあとは、表を消さずに読み直す（スクロールの位置が飛ばないように）
+  const refresh = useCallback(() => {
+    getPlanTree(auth, { dateFrom: from, dateTo: to })
+      .then(setTree)
+      .catch((e) => setError(e.message));
+  }, [auth, from, to]);
 
   const z = useMemo(() => (tree && masters ? buildZentai(masters, tree, from, to) : null), [tree, masters, from, to]);
   const targets = useMemo(() => targetsInRange(masters, from, to), [masters, from, to]);
@@ -81,6 +93,47 @@ export default function ZentaiScreen({ nav }) {
       <div style={{ fontSize: 13, color: 'var(--c-text-3)', margin: '0 4px 10px' }}>
         搬入予定（納品先）の予定数量です（単位 t）。車輌が決まっていない予定も入ります。取消は出ません。中止は「中止」と出て、計に入りません。
       </div>
+      {admin && (
+        <div style={{ fontSize: 13, color: 'var(--c-text-3)', margin: '0 4px 10px' }}>
+          セルを押すと、その日・その生産者の予定を直す・取り消す・足すことができます（空欄なら新しい予定）。日付を押すと、その日の予定を丸ごと別の日へずらせます。
+        </div>
+      )}
+      {shift && (
+        <div style={{ border: '1px solid var(--c-accent)', borderRadius: 10, padding: 12, margin: '0 0 10px', background: 'var(--c-bg-2)' }}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>{formatJP(shift.date)} の予定を丸ごと別の日へ</div>
+          <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginBottom: 8, lineHeight: 1.6 }}>
+            取消・中止・入力が始まっている予定は動かしません。動かした予定の車輌の割当は外れます（配車し直してください）。移した先に同じ予定があるものは飛ばします。
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input type="date" value={shift.to} onChange={(e) => setShift({ ...shift, to: e.target.value })} style={dateInputStyle} />
+            <BusyButton
+              onClick={async () => {
+                if (!shift.to) return setShift({ ...shift, error: '新しい日を選んでください' });
+                if (!window.confirm(`${formatJP(shift.date)} の予定を ${formatJP(shift.to)} へ移します。よろしいですか？`)) return;
+                try {
+                  const r = await shiftDayPlans(auth, shift.date, shift.to);
+                  setShift({ ...shift, error: '', result: r });
+                  refresh();
+                } catch (e) {
+                  setShift({ ...shift, error: e.message });
+                }
+              }}
+            >
+              移す
+            </BusyButton>
+            <BusyButton variant="ghost" onClick={() => setShift(null)}>
+              閉じる
+            </BusyButton>
+          </div>
+          <ErrorMsg message={shift.error} />
+          {shift.result && (
+            <div style={{ fontSize: 14, marginTop: 8 }}>
+              {shift.result.done?.length || 0}件を移しました。
+              {(shift.result.skipped || []).length > 0 && `　移さなかった予定 ${shift.result.skipped.length}件（${Array.from(new Set(shift.result.skipped.map((x) => x['理由']))).join('・')}）`}
+            </div>
+          )}
+        </div>
+      )}
       <ErrorMsg message={xError} />
       {error && <ErrorMsg message={`予定の取得に失敗しました：${error}`} onRetry={load} />}
       {!error && !z && <LoadingMsg>読み込んでいます…</LoadingMsg>}
@@ -121,20 +174,30 @@ export default function ZentaiScreen({ nav }) {
                 const sunday = new Date(day.date.replace(/-/g, '/')).getDay() === 0;
                 return (
                   <tr key={day.date} style={{ background: sunday ? 'rgba(255, 107, 107, 0.08)' : 'transparent' }}>
-                    <td style={{ ...dateTd, color: sunday ? 'var(--c-danger)' : 'var(--c-text)' }}>{formatSlashJP(day.date)}</td>
+                    <td
+                      style={{ ...dateTd, color: sunday ? 'var(--c-danger)' : 'var(--c-text)', cursor: admin ? 'pointer' : 'default' }}
+                      onClick={admin ? () => setShift({ date: day.date, to: '', error: '', result: null }) : undefined}
+                      title={admin ? 'この日の予定を丸ごと別の日へ' : undefined}
+                    >
+                      {formatSlashJP(day.date)}
+                    </td>
                     {z.kaimens.map((k) => {
                       const c = day.cells[k['海面業者ID']];
-                      const open = c ? () => {
-                        const id = planIdOf(day.date, k['海面業者ID']);
-                        if (id) nav.openPlan(id);
-                      } : undefined;
+                      const open = admin
+                        ? () => setEditor({ date: day.date, kaimenId: k['海面業者ID'] })
+                        : c
+                          ? () => {
+                              const id = planIdOf(day.date, k['海面業者ID']);
+                              if (id) nav.openPlan(id);
+                            }
+                          : undefined;
                       return [
-                        <td key={`${k['海面業者ID']}p`} style={{ ...td, cursor: c ? 'pointer' : 'default' }} onClick={open}>
+                        <td key={`${k['海面業者ID']}p`} style={{ ...td, cursor: open ? 'pointer' : 'default' }} onClick={open}>
                           {c?.pond || ''}
                         </td>,
                         <td
                           key={`${k['海面業者ID']}q`}
-                          style={{ ...td, fontWeight: 700, color: c?.stopped ? '#b39ddb' : 'var(--c-accent)', cursor: c ? 'pointer' : 'default' }}
+                          style={{ ...td, fontWeight: 700, color: c?.stopped ? '#b39ddb' : 'var(--c-accent)', cursor: open ? 'pointer' : 'default' }}
                           onClick={open}
                         >
                           {c ? (c.stopped ? '中止' : tOf(c.kg)) : ''}
@@ -168,6 +231,9 @@ export default function ZentaiScreen({ nav }) {
             </tbody>
           </table>
         </div>
+      )}
+      {editor && (
+        <DayPlanEditor date={editor.date} kaimenId={editor.kaimenId} onClose={() => setEditor(null)} onChanged={() => refresh()} />
       )}
     </div>
   );

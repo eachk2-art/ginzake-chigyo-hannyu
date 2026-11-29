@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useMasters } from '../context/MasterContext';
-import { getSchedules } from '../lib/api';
+import { getSchedules, getPlanTree } from '../lib/api';
 import { isTaikyo } from '../lib/roles';
 import { today, addDays, toDateStr, formatJP, printWithTitle, fileDateStamp } from '../lib/dateUtils';
 import { ikebaBaseName, kaimenPersonName, vehicleLabel, carrierNameByVehicle } from '../lib/masterLookup';
@@ -9,15 +9,9 @@ import { ErrorMsg, LoadingMsg, EmptyMsg } from '../components/UI';
 
 // 積載率がこの値を下回ると「余裕あり」として知らせる（0.7＝70%）
 const LOW_LOAD_RATIO = 0.7;
-// 同じ車輌の便で、到着予定時刻がこの時間以上離れていたら「2回運行では？」と知らせる
-const LONG_GAP_HOURS = 3;
-
-/** "HH:mm" を分に直す。空や形式違いは null */
-function timeToMinutes(t) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
-  if (!m) return null;
-  return Number(m[1]) * 60 + Number(m[2]);
-}
+// ★2026-11-29 「到着予定時刻が離れているので2回運行では？」の知らせは外した（到着予定は到着時刻の検討で決めるため）
+// 先の日の「配車し直しが必要」（車輌未定・割当残り）を、何日先まで見るか
+const AHEAD_DAYS = 60;
 
 export default function FleetCheckScreen({ onEditSchedule }) {
   const { auth } = useAuth();
@@ -37,6 +31,37 @@ export default function FleetCheckScreen({ onEditSchedule }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // ★2026-11-29 配車し直しが必要な日（今日から先で、車輌未定・割当残りのある納品先がある日）
+  const [todo, setTodo] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    getPlanTree(auth, { dateFrom: toDateStr(today()), dateTo: toDateStr(addDays(today(), AHEAD_DAYS)) })
+      .then((tree) => {
+        if (!alive) return;
+        const out = [];
+        (tree || []).forEach((d) => {
+          let n = 0;
+          let kg = 0;
+          (d['池場'] || []).forEach((ik) =>
+            (ik['親'] || []).forEach((p) => {
+              if (['取消', '中止'].includes(p['予定状態'])) return;
+              const remain = Number(p['割当残りkg']) || 0;
+              if (p['車輌未定'] || remain > 0) {
+                n += 1;
+                kg += p['車輌未定'] ? Number(p['予定数量kg']) || 0 : remain;
+              }
+            })
+          );
+          if (n > 0) out.push({ date: d['日付'], n, kg });
+        });
+        setTodo(out.sort((a, b) => (a.date < b.date ? -1 : 1)));
+      })
+      .catch(() => alive && setTodo([]));
+    return () => {
+      alive = false;
+    };
+  }, [auth, schedules]);
 
   // 車輌ごとにまとめ、積載量・重複を判定する
   const vehicles = useMemo(() => {
@@ -79,17 +104,6 @@ export default function FleetCheckScreen({ onEditSchedule }) {
         }
         // ★2026-09-25：1台で複数の納品先に分けたり、複数の池場から積み合わせたりするため、
         // 池場や納品先が違うことは警告にしない。積載量に収まっているかだけで判断する。
-        // ただし、到着予定時刻が大きく離れている場合は2回運行の可能性があるので知らせる。
-        const times = rows.map((s) => timeToMinutes(s['到着予定時刻'])).filter((t) => t !== null);
-        if (rows.length > 1 && times.length > 1) {
-          const gap = Math.max(...times) - Math.min(...times);
-          if (gap >= LONG_GAP_HOURS * 60) {
-            warnings.push({
-              level: 'warn',
-              text: `到着予定時刻が${Math.floor(gap / 60)}時間以上離れています。2回運行になっていませんか`,
-            });
-          }
-        }
 
         const splitLoad = rows.length > 1;
         return { ...v, rows, master, maxLoad, totalKg, warnings, splitLoad, ikebaIds };
@@ -130,6 +144,23 @@ export default function FleetCheckScreen({ onEditSchedule }) {
         <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginBottom: 12 }}>
           その日に予定が入っている車輌を並べ、積載量・重複配車を確認します
         </div>
+        {todo && todo.length > 0 && (
+          <div style={{ border: '1px solid var(--c-warn)', background: 'var(--c-warn-bg)', color: 'var(--c-warn)', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 14 }}>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>配車し直しが必要な日（車輌未定・割当残り）</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {todo.map((t) => (
+                <button
+                  key={t.date}
+                  type="button"
+                  onClick={() => setDate(t.date)}
+                  style={{ ...navBtn, borderColor: 'var(--c-warn)', color: 'var(--c-warn)', background: t.date === date ? 'rgba(255,209,102,0.15)' : 'transparent' }}
+                >
+                  {formatJP(t.date)} {t.n}件・{Math.round(t.kg).toLocaleString()}kg
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
           <button type="button" onClick={() => setDate(toDateStr(addDays(new Date(date.replace(/-/g, '/')), -1)))} style={navBtn}>

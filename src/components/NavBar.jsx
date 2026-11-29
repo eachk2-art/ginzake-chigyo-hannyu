@@ -10,8 +10,7 @@ const MENU = [
   { key: 'contacts', label: '連絡先', who: 'carrier' },
   { key: 'locations', label: '池場・搬入先', who: 'carrier' },
   { key: 'arrivalPlan', label: '到着時刻の検討', who: 'taikyo' }, // ★2026-11-27
-  { key: 'loadingTimes', label: '積込時間', who: 'taikyo' }, // ★2026-11-27 積込時間の傾向
-  { key: 'travel', label: '運行時間', who: 'carrier' }, // ★2026-11-26 運行時間の目安
+  { key: 'times', label: '時間の記録', who: 'carrier' }, // ★2026-11-29 積込時間・運行時間・到着の振返りをタブで（運送会社は運行時間だけ）
   { key: 'fleetCheck', label: '配車チェック', who: 'taikyo' },
   { key: 'zentai', label: '全体予定', who: 'taikyo' }, // ★2026-11-25 生産者別（車輌が決まる前）
   { key: 'haisha', label: '配車表', who: 'taikyo' }, // ★2026-11-25
@@ -19,7 +18,6 @@ const MENU = [
   { key: 'records', label: '記録', who: 'taikyo' }, // ★2026-11-26 積込・搬入の全記録
   { key: 'fares', label: '運賃', who: 'taikyo' },
   { key: 'seasonPlan', label: '浜池別予定', who: 'taikyo' }, // ★2026-11-25
-  { key: 'arrival', label: '到着の振返り', who: 'taikyo' }, // ★2026-11-27（旧名：到着の見込み → 到着の振り返り）
   { key: 'changeLog', label: '変更履歴', who: 'admin' },
   { key: 'masterAdmin', label: 'マスタ管理', who: 'admin' },
   { key: 'entryQr', label: '入口QR', who: 'admin' },

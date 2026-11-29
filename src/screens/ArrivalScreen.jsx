@@ -86,12 +86,18 @@ export default function ArrivalScreen() {
           出発: [r['見込みの出発'], a['出発'], signedMinutes(r['見込みの出発'], a['出発'])],
           到着: [r['見込みの到着'], a['浜到着'], signedMinutes(r['見込みの到着'], a['浜到着'])],
           天候: [a['天候'], a['除雪'] ? '除雪あり' : ''].filter(Boolean).join('・'),
-          予定変更: !r['使える'] && r['理由'] !== '完了確認の前' ? r['理由'] : '',
+          搬入予定ID: r['搬入予定ID'],
         });
       });
     });
+    // 補正に使ったか（使わなかったときは理由）★11/29「1便ずつ」の表をここにまとめた
+    const usage = new Map(corr.items.map((x) => [`${x.積込日}|${x.搬入予定ID}`, x]));
+    out.forEach((x) => {
+      const u = usage.get(`${x.積込日}|${x.搬入予定ID}`);
+      x.補正 = !u ? '' : u.使う ? '使う' : `使わない（${u.理由}）`;
+    });
     return out.sort((x, y) => (x.積込日 < y.積込日 ? 1 : -1));
-  }, [studies, list]);
+  }, [studies, list, corr]);
   // 遅れの出どころ（中央値）：開始のずれ／積込〜出発で増えた分／移動で増えた分
   const stageSummary = useMemo(() => {
     const ok = stages.filter((x) => x.開始[2] !== null && x.出発[2] !== null && x.到着[2] !== null);
@@ -153,7 +159,7 @@ export default function ArrivalScreen() {
                   </div>
                 )}
                 <Table
-                  head={['日付', 'ルート', '便', '1車目の開始（見込み→実績）', '出発（見込み→実績）', '浜到着（見込み→実績）', '天候', '備考']}
+                  head={['日付', 'ルート', '便', '1車目の開始（見込み→実績）', '出発（見込み→実績）', '浜到着（見込み→実績）', '天候', '補正に']}
                   rows={stages.map((x) => ({
                     cells: [
                       formatSlashJP(x.積込日),
@@ -161,7 +167,7 @@ export default function ArrivalScreen() {
                       orderLabel(x.順番),
                       ...[x.開始, x.出発, x.到着].map((v) => `${v[0] || '—'}→${v[1] || '—'}（${diffText(v[2])}）`),
                       x.天候,
-                      x.予定変更,
+                      x.補正,
                     ],
                   }))}
                 />
@@ -221,36 +227,6 @@ export default function ArrivalScreen() {
               />
             )}
           </Card>
-          <ListCard
-            id="studyItems"
-            open={open.has('studyItems')}
-            onToggle={() => toggleInSet(setOpen, 'studyItems')}
-            title={`検討と実績の比べ方（1便ずつ）　${corr.items.length}件`}
-            note="補正に使わなかった便は、その理由を出します。"
-            list={[]}
-            masters={masters}
-            routeName={routeName}
-            custom={
-              <Table
-                head={['日付', 'ルート', '便', '見込み', '実績', '差', '補正に']}
-                rows={[...corr.items]
-                  .sort((a, b) => (a.積込日 < b.積込日 ? 1 : -1))
-                  .map((x) => ({
-                    dim: !x.使う,
-                    cells: [
-                      formatSlashJP(x.積込日),
-                      routeName(x.池場ID, x.配送先ID),
-                      orderLabel(x.順番),
-                      x.見込み分 != null ? hm(x.見込み分) : '—',
-                      x.実績分 != null ? hm(x.実績分) : '—',
-                      x.差 == null ? '—' : x.差 === 0 ? '差なし' : x.差 > 0 ? `実績が${hm(x.差)}遅い` : `実績が${hm(-x.差)}早い`,
-                      x.使う ? '使う' : `使わない（${x.理由}）`,
-                    ],
-                  }))}
-              />
-            }
-          />
-
           <ListCard
             id="shifted"
             open={open.has('shifted')}

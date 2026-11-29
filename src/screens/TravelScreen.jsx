@@ -9,7 +9,6 @@ import { isTaikyo } from '../lib/roles';
 import { useSticky, toggleInSet } from '../lib/sticky';
 import { stats, hm, hmShort, departBand, breakdown, midpointBreakdown, FEW } from '../lib/travel';
 import { ikebaOrderIndex, waypointLabel } from '../lib/planUtils';
-import { bandOf } from '../lib/loadingTimes';
 
 /**
  * 運行時間の目安（★2026-11-26 段階1、太協・管理者・運送会社）
@@ -63,18 +62,6 @@ export default function TravelScreen() {
   }, [samples, masters]);
 
   // 太協向け：池場ごとの積込の所要、浜ごとの作業の所要
-  // ★11/28 積込の所要は数量で大きく変わるので、池場×数量（1,000kg・1,500kg・その他）に分ける。積み分けの車は除く
-  const loadByPond = useMemo(() => {
-    if (!taikyo || !samples) return [];
-    const kgLabel = (kg) => {
-      const b = bandOf(kg);
-      return b === 1000 || b === 1500 ? `${b.toLocaleString()}kg` : 'その他の数量';
-    };
-    return breakdown(
-      samples.filter((x) => x['積込の所要分'] && !x['積み分け']).map((x) => ({ ...x, 所要分: x['積込の所要分'] })),
-      (x) => `${pondNameOnly(ikebaBaseName(masters, x['池場ID']))} ${kgLabel(x['積込の数量kg'])}`
-    ).sort((a, b) => a.label.localeCompare(b.label, 'ja'));
-  }, [samples, masters, taikyo]);
   const workByPoint = useMemo(() => {
     if (!taikyo || !samples) return [];
     return breakdown(
@@ -216,9 +203,8 @@ export default function TravelScreen() {
         );
       })}
 
-      {taikyo && (loadByPond.length > 0 || workByPoint.length > 0) && (
+      {taikyo && workByPoint.length > 0 && (
         <div style={{ border: '1px solid var(--c-border)', borderRadius: 12, background: 'var(--c-bg-2)', padding: '4px 14px 12px', marginTop: 16 }}>
-          <Breakdown title="積込の所要時間（池場×数量。積込開始〜終了。くわしくは「積込時間」の画面）" rows={loadByPond} />
           <Breakdown title="作業の所要時間（浜ごと。作業開始〜終了）" rows={workByPoint} />
         </div>
       )}

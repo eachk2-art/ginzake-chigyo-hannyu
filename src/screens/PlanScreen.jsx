@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useMasters } from '../context/MasterContext';
-import { getPlanDetail, stopPlan, resumePlan, cancelPlan, deletePlan, confirmPlans } from '../lib/api';
+import { getPlanDetail, stopPlan, resumePlan, cancelPlan, deletePlan, confirmPlans, restorePlan } from '../lib/api';
 import { formatJP, formatDateTimeJP } from '../lib/dateUtils';
-import { ikebaWithOrigin, kaimenName, deliveryDestName } from '../lib/masterLookup';
+import { ikebaWithOrigin, kaimenName, deliveryDestName, tantoushaName } from '../lib/masterLookup';
 import { ErrorMsg, LoadingMsg, StatusBadge } from '../components/UI';
 import BusyButton from '../components/BusyButton';
 import { ScreenFrame, Section, StopPanel, inputStyle, noticeStyle, smallBtnStyle } from '../components/FormParts';
 import AllocationSection from '../components/plan/AllocationSection';
 import PlanDeliveryForm from '../components/plan/PlanDeliveryForm';
-import PlanEditPanel from '../components/plan/PlanEditPanel';
+import DayPlanEditor from '../components/plan/DayPlanEditor';
 import { isAdmin, isTaikyo } from '../lib/roles';
-import { isPlanLocked } from '../lib/planUtils';
+import { isPlanLocked, kgText, weighTarget, isInactiveStatus } from '../lib/planUtils';
+import { useSticky } from '../lib/sticky';
 import { useStudyFlags } from '../lib/useStudyFlags';
 
 /**
@@ -19,7 +20,8 @@ import { useStudyFlags } from '../lib/useStudyFlags';
  * 今までの「この車輌の操作」「予定の編集」「搬入実績の入力」「この納品先へまとめて入力」を1つにした。
  *   ・車輌（割当）の一覧：積込・計量へ、車ごとの入力、車輌の割当・変更・外す、一部中止
  *   ・現場（浜）の入力：時刻・測定・生簀・不備・海面立会者（納品先に1回）
- *   ・予定の内容：管理者が変更、浜の変更は太協も可
+ *   ・★2026-11-29 縦に長くなったので、上に要点の欄を置き、下の欄は見出しだけの折りたたみにした（開いた状態は覚えておく）。
+ *     予定の内容・浜の変更は「予定を直す」（その日・その生産者の予定の編集。管理者）にまとめた
  *   ・中止・取消・完了確認
  */
 export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, onOpenArrivalPlan, onReplacePlan }) {
@@ -28,6 +30,7 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0); // 保存のたびに入力欄を作り直す（最新の値で開き直す）
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -99,15 +102,10 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
               </button>
             )}
           </div>
-          {isTaikyo(auth.role) && !plan['浜到着時刻'] && (plan['到着予定時刻'] || studyFlag) && (
-            <div style={{ marginTop: 6, fontSize: 14 }}>
-              到着予定時刻：{plan['到着予定時刻'] || '未入力'}
-              {studyFlag?.['到着']?.[plan['搬入予定ID']] && (
-                <span style={{ color: 'var(--c-text-3)', marginLeft: 8 }}>
-                  （到着の検討 {formatDateTimeJP(studyFlag['保存日時'])} 保存の見込み：{studyFlag['到着'][plan['搬入予定ID']]}
-                  {studyFlag['予定と違う'] ? '・検討後に予定が変わっています' : ''}）
-                </span>
-              )}
+          {isTaikyo(auth.role) && !plan['浜到着時刻'] && studyFlag?.['到着']?.[plan['搬入予定ID']] && (
+            <div style={{ marginTop: 6, fontSize: 13, color: 'var(--c-text-3)' }}>
+              到着の検討（{formatDateTimeJP(studyFlag['保存日時'])} 保存）の見込み：{studyFlag['到着'][plan['搬入予定ID']]}
+              {studyFlag['予定と違う'] ? '・検討後に予定が変わっています' : ''}
             </div>
           )}
         </>
@@ -127,6 +125,14 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
       )}
       {state === '取消' && <div style={noticeStyle}>この納品先は取消です。{plan['備考'] ? `（${plan['備考']}）` : ''}</div>}
 
+      <SummaryCard
+        masters={masters}
+        plan={plan}
+        canEdit={isAdmin(auth.role)}
+        onEdit={() => setEditorOpen(true)}
+      />
+
+      <Fold id="alloc" title={`車輌（${(plan['割当'] || []).filter((a) => !isInactiveStatus(a['ステータス'])).length}台）`} defaultOpen>
       <AllocationSection
         key={`a${version}`}
         auth={auth}
@@ -137,7 +143,9 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
         onChanged={load}
         onOpenRun={(runId) => onOpenRun(runId, plan['搬入予定ID'])}
       />
+      </Fold>
 
+      <Fold id="delivery" title="現場（浜）の入力">
       <PlanDeliveryForm
         key={`d${version}`}
         auth={auth}
@@ -147,18 +155,29 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
         disabledReason={deliveryDisabled}
         onSaved={load}
       />
+      </Fold>
 
-      <PlanEditPanel
-        key={`e${version}`}
-        auth={auth}
-        masters={masters}
-        plan={plan}
-        locked={locked}
-        onChanged={load}
-        onMerged={(newId) => onReplacePlan(newId)}
-      />
+      <Fold id="state" title="中止・取消・完了確認">
+        <StatePanel key={`s${version}`} auth={auth} plan={plan} locked={locked} noVehicle={noVehicle} onChanged={load} onDeleted={onClose} />
+      </Fold>
 
-      <StatePanel key={`s${version}`} auth={auth} plan={plan} locked={locked} noVehicle={noVehicle} onChanged={load} onDeleted={onClose} />
+      {editorOpen && (
+        <DayPlanEditor
+          date={plan['積込日']}
+          kaimenId={plan['海面業者ID']}
+          focusPlanId={plan['搬入予定ID']}
+          onClose={() => {
+            setEditorOpen(false);
+            load();
+          }}
+          onChanged={(res) => {
+            if (res?.['まとめ先'] && res['まとめ先'] !== plan['搬入予定ID'] && res['元の搬入予定ID'] === plan['搬入予定ID']) {
+              setEditorOpen(false);
+              onReplacePlan(res['まとめ先']);
+            }
+          }}
+        />
+      )}
     </ScreenFrame>
   );
 }
@@ -178,6 +197,7 @@ function StatePanel({ auth, plan, locked, noVehicle, onChanged, onDeleted }) {
   const canResume = admin && state === '中止';
   const canCancel = admin && state !== '取消' && !confirmed;
   const canDelete = admin && state === '取消';
+  const canRestore = admin && state === '取消'; // ★2026-11-29 取消から復活（車輌未定で戻る）
   const canConfirm = admin && !confirmed && state === '通常' && !noVehicle;
 
   if (!taikyo) return null;
@@ -229,6 +249,20 @@ function StatePanel({ auth, plan, locked, noVehicle, onChanged, onDeleted }) {
           <button style={{ ...smallBtnStyle, color: 'var(--c-danger)' }} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')}>
             取消にする
           </button>
+        )}
+        {canRestore && (
+          <BusyButton
+            variant="ghost"
+            onClick={() =>
+              run(async () => {
+                if (!window.confirm('この予定を復活させますか？\n\n車輌は付かずに（車輌未定で）戻ります。')) return;
+                await restorePlan(auth, plan['搬入予定ID']);
+                await onChanged();
+              })
+            }
+          >
+            取消から復活させる
+          </BusyButton>
         )}
         {canDelete && (
           <BusyButton
@@ -313,5 +347,65 @@ function StatePanel({ auth, plan, locked, noVehicle, onChanged, onDeleted }) {
       <ErrorMsg message={error} />
       {info && <div style={{ fontSize: 14, color: 'var(--c-warn)', marginBottom: 10 }}>{info}</div>}
     </Section>
+  );
+}
+
+/** 要点の欄（★2026-11-29） */
+function SummaryCard({ masters, plan, canEdit, onEdit }) {
+  const arrived = plan['浜到着時刻'];
+  const witness = [plan['予定海面立会者ID1'], plan['予定海面立会者ID2']].filter(Boolean).map((w) => tantoushaName(masters, w)).join('・');
+  const rows = [
+    ['予定数量', `${kgText(plan['予定数量kg'])}kg（入れ目 ${plan['予定入れ目率'] || 0}%・計量の目安 ${weighTarget(plan['予定数量kg'], plan['予定入れ目率']).toLocaleString()}kg）`],
+    arrived ? ['浜到着', `${arrived}（実績）`] : ['到着予定', plan['到着予定時刻'] || '—'],
+    witness ? ['海面立会者（予定）', witness] : null,
+    plan['備考'] ? ['備考', plan['備考']] : null,
+  ].filter(Boolean);
+  return (
+    <div style={{ border: '1px solid var(--c-border)', borderRadius: 12, background: 'var(--c-bg-2)', padding: '12px 14px', marginBottom: 12 }}>
+      <div style={{ fontSize: 14, lineHeight: 1.8 }}>
+        {rows.map(([k, v]) => (
+          <div key={k} style={{ display: 'flex', gap: 8 }}>
+            <span style={{ color: 'var(--c-text-3)', minWidth: 110 }}>{k}</span>
+            <span style={{ whiteSpace: 'pre-wrap' }}>{v}</span>
+          </div>
+        ))}
+      </div>
+      {canEdit && (
+        <button style={{ ...smallBtnStyle, marginTop: 8, color: 'var(--c-accent)', borderColor: 'var(--c-accent)' }} onClick={onEdit}>
+          予定を直す（日付・池場・浜・数量・由来・到着予定など）›
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 見出しだけの折りたたみ（★2026-11-29）。開いた状態は、メニューで別の画面へ移るまで覚えておく */
+function Fold({ id, title, defaultOpen = false, children }) {
+  const [open, setOpen] = useSticky(`plan.fold.${id}`, defaultOpen);
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{
+          width: '100%',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '12px 14px',
+          borderRadius: 10,
+          border: '1px solid var(--c-border)',
+          background: 'var(--c-bg-2)',
+          color: 'var(--c-text)',
+          fontSize: 16,
+          fontWeight: 700,
+          cursor: 'pointer',
+          marginBottom: open ? 8 : 0,
+        }}
+      >
+        <span>{title}</span>
+        <span style={{ color: 'var(--c-text-3)' }}>{open ? '▲' : '▼'}</span>
+      </button>
+      {open && children}
+    </div>
   );
 }

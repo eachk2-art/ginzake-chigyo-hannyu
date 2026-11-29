@@ -21,7 +21,7 @@ const OPS = [
  * 予定をまとめて修正・完了確認（★2026-11-24 親子方式、管理者のみ）
  * 同じ日・同じ池場の納品先（親）からチェックで選んで、まとめて操作する。
  * ・完了確認：時刻などが未入力でも確認できる（取消・中止・保留・車輌未定・確認済みは飛ばす）
- * ・積込日・池場の変更：入力のある納品先、取消・中止、移した先に同じ浜がある納品先は飛ばす
+ * ・積込日・池場の変更：入力のある納品先、取消・中止、移した先に同じ浜がある納品先は飛ばす。★11/29 車輌の割当は外す
  */
 export default function PlanBulkScreen({ date, ikebaId, onClose }) {
   const { auth } = useAuth();
@@ -181,7 +181,7 @@ export default function PlanBulkScreen({ date, ikebaId, onClose }) {
             )}
             {op === 'changeDate' && (
               <>
-                <div style={hintStyle}>移した納品先は、移した先の並びの最後に入ります。車輌は新しい日の同じ車輌・同じ回目に付け替えます。</div>
+                <div style={hintStyle}>移した納品先は、移した先の並びの最後に入ります。車輌の割当は外れます（車輌未定に戻ります。配車し直してください）。</div>
                 <Field label="新しい積込日">
                   <input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} style={{ ...inputStyle, width: 200 }} />
                 </Field>
@@ -189,7 +189,7 @@ export default function PlanBulkScreen({ date, ikebaId, onClose }) {
             )}
             {op === 'changeIkeba' && (
               <>
-                <div style={hintStyle}>元の池が新しい池場と合わなくなった納品先は、元の池を空欄にします。</div>
+                <div style={hintStyle}>元の池が新しい池場と合わなくなった納品先は、元の池を空欄にします。車輌の割当は外れます（車輌未定に戻ります）。</div>
                 <Field label="新しい池場">
                   <select value={newIkeba} onChange={(e) => setNewIkeba(e.target.value)} style={inputStyle}>
                     <option value="">選択してください</option>

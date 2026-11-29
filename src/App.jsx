@@ -26,6 +26,7 @@ import TravelScreen from './screens/TravelScreen';
 import LoadingTimesScreen from './screens/LoadingTimesScreen';
 import ArrivalScreen from './screens/ArrivalScreen';
 import ArrivalPlanScreen from './screens/ArrivalPlanScreen';
+import TimesScreen from './screens/TimesScreen';
 import DashboardScreen from './screens/DashboardScreen';
 import EntryQrScreen from './screens/EntryQrScreen';
 import LocationsScreen from './screens/LocationsScreen';
@@ -154,6 +155,7 @@ function MainShell() {
       {s === 'contacts' && (taikyo || auth.role === '運送会社') && <ContactsScreen />}
       {s === 'locations' && (taikyo || auth.role === '運送会社') && <LocationsScreen />}
       {s === 'travel' && (taikyo || auth.role === '運送会社') && <TravelScreen />}
+      {s === 'times' && (taikyo || auth.role === '運送会社') && <TimesScreen />}
 
       {s === 'kaimenPicker' && taikyo && (
         <KaimenPickerScreen

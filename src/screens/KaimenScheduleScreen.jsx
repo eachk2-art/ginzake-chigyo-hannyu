@@ -1,7 +1,9 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useMasters } from '../context/MasterContext';
-import { getSchedules } from '../lib/api';
+import { getSchedules, markKaimenPrinted } from '../lib/api';
+import { isAdmin, isTaikyo } from '../lib/roles';
+import DayPlanEditor from '../components/plan/DayPlanEditor';
 import { formatJP, formatSlashJP, formatDateTimeJP, seasonRangeFromTargets, printWithTitle, fileDateStamp } from '../lib/dateUtils';
 import { representativeStatus, isInactive } from '../lib/statusUtils';
 import { ErrorMsg, LoadingMsg, EmptyMsg } from '../components/UI';
@@ -26,6 +28,9 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
     setDateFrom(r.from);
     setDateTo(r.to);
   }, [masters]);
+  // ★2026-11-29 管理者は、この画面から予定を直す・足す・取り消す（行を押すと、その日の予定の編集が開く）
+  const admin = isAdmin(auth.role);
+  const [editDate, setEditDate] = useState(null); // null＝閉じている、''＝日付を選んで新規、'YYYY-MM-DD'＝その日
   const [allSchedules, setAllSchedules] = useState(null); // 期間指定なし＝全期間（最終更新日の算出にも使う）
   const [error, setError] = useState('');
 
@@ -40,6 +45,11 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
   useEffect(() => {
     load();
   }, [load]);
+  const refresh = useCallback(() => {
+    getSchedules(auth, { kaimenId })
+      .then(setAllSchedules)
+      .catch((e) => setError(e.message));
+  }, [auth, kaimenId]);
 
   const kaimen = (masters?.海面業者 || []).find((k) => k['海面業者ID'] === kaimenId);
 
@@ -59,6 +69,8 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
   function handlePrint() {
     const name = kaimen ? kaimen['氏名'] : kaimenId;
     printWithTitle(`${fileDateStamp(lastUpdated)}更新_${name}_ギンザケ搬入予定表`);
+    // ★2026-11-29 太協・管理者が印刷したら記録する（このあとに予定が変わると、生産者を選ぶ画面に「変更あり」と出る）
+    if (isTaikyo(auth.role)) markKaimenPrinted(auth, kaimenId, lastUpdated || '').catch(() => {});
   }
 
   const lastUpdated = useMemo(() => {
@@ -113,6 +125,11 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
       <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
         <h2 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>ギンザケ搬入予定表</h2>
         <div style={{ display: 'flex', gap: 8 }}>
+          {admin && (
+            <button onClick={() => setEditDate('')} style={btnStyle}>
+              ＋ 新しい予定
+            </button>
+          )}
           <button onClick={handlePrint} style={btnStyle}>
             印刷する
           </button>
@@ -131,6 +148,11 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
         <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={dateInputStyle} />
       </div>
 
+      {admin && (
+        <div className="no-print" style={{ fontSize: 13, color: 'var(--c-text-3)', marginBottom: 10 }}>
+          表の行を押すと、その日の予定を直す・取り消す・足すことができます。
+        </div>
+      )}
       {error && <ErrorMsg message={`取得に失敗しました：${error}`} onRetry={load} />}
       {!error && allSchedules === null && <LoadingMsg>読み込んでいます…</LoadingMsg>}
 
@@ -183,7 +205,12 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.date}>
+                    <tr
+                      key={r.date}
+                      onClick={admin ? () => setEditDate(r.date) : undefined}
+                      className={admin ? 'row-clickable' : undefined}
+                      style={{ cursor: admin ? 'pointer' : 'default' }}
+                    >
                       <td style={tdStyle}>{formatSlashJP(r.date)}</td>
                       <td style={tdStyle}>{r.suisan}</td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>{r.totalKg.toLocaleString()}</td>
@@ -229,6 +256,14 @@ export default function KaimenScheduleScreen({ kaimenId, onClose }) {
             </>
           )}
         </div>
+      )}
+      {editDate !== null && (
+        <DayPlanEditor
+          date={editDate}
+          kaimenId={kaimenId}
+          onClose={() => setEditDate(null)}
+          onChanged={() => refresh()}
+        />
       )}
     </div>
   );

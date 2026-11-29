@@ -210,3 +210,10 @@ input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
+/* ★2026-11-29 押せる表の行（ギンザケ搬入予定表で管理者が予定を直す） */
+@media screen {
+  .row-clickable:hover td {
+    background: rgba(79, 195, 247, 0.12);
+  }
+}
