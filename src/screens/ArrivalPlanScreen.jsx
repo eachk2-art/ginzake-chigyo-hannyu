@@ -169,7 +169,7 @@ export default function ArrivalPlanScreen({ initialDate, initialIkebaId, onClose
     loadStudy();
   }, [loadStudy]);
 
-  const model = useMemo(() => (hist && ikebaId ? makeModel(hist, ikebaId, date) : null), [hist, ikebaId, date]);
+  const model = useMemo(() => (hist && ikebaId ? makeModel(hist, ikebaId, date, masters) : null), [hist, ikebaId, date, masters]);
   const usual = model?.startUsual || null;
   const snowStart = model?.startSnow || null;
   const rainStart = model?.startRain || null;

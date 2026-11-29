@@ -4,7 +4,7 @@ import { useMasters } from '../context/MasterContext';
 import { getArrivalTimes, getArrivalStudies } from '../lib/api';
 import { today, addDays, toDateStr, formatSlashJP } from '../lib/dateUtils';
 import { ErrorMsg, LoadingMsg, EmptyMsg } from '../components/UI';
-import { ikebaBaseName, pondNameOnly, deliveryDestName, kaimenPersonName } from '../lib/masterLookup';
+import { pondNameDistinct, deliveryDestName, kaimenPersonName } from '../lib/masterLookup';
 import { useSticky, toggleInSet } from '../lib/sticky';
 import { hm, FEW } from '../lib/travel';
 import { SNOW_KINDS } from '../lib/loadingTimes';
@@ -61,13 +61,13 @@ export default function ArrivalScreen() {
   const list = useMemo(() => enrich(rows || []).sort((a, b) => (a['積込日'] < b['積込日'] ? 1 : a['積込日'] > b['積込日'] ? -1 : 0)), [rows]);
   const routes = useMemo(() => {
     const idx = ikebaOrderIndex(masters);
-    return routeTable(list).sort(
+    return routeTable(list, masters).sort(
       (a, b) => idx(a.ikeba) - idx(b.ikeba) || deliveryDestName(masters, a.point).localeCompare(deliveryDestName(masters, b.point), 'ja')
     );
   }, [list, masters]);
-  const corr = useMemo(() => computeCorrections(studies, list), [studies, list]);
+  const corr = useMemo(() => computeCorrections(studies, list, masters), [studies, list, masters]);
 
-  const routeName = (ik, pt) => `${pondNameOnly(ikebaBaseName(masters, ik))} → ${deliveryDestName(masters, pt)}`;
+  const routeName = (ik, pt) => `${pondNameDistinct(masters, ik)} → ${deliveryDestName(masters, pt)}`;
 
   // ★11/28 検討の見込みと実績（段階ごと）：1車目の積込開始・出発・浜到着
   const stages = useMemo(() => {

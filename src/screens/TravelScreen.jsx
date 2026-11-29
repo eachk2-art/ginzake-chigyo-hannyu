@@ -4,7 +4,7 @@ import { useMasters } from '../context/MasterContext';
 import { getTravelTimes } from '../lib/api';
 import { today, addDays, toDateStr, formatSlashJP } from '../lib/dateUtils';
 import { ErrorMsg, LoadingMsg, EmptyMsg } from '../components/UI';
-import { ikebaBaseName, pondNameOnly, deliveryDestName, vehicleLabel, carrierNameByVehicle, tantoushaName, kaimenPersonName } from '../lib/masterLookup';
+import { pondNameDistinct, pointKey, deliveryDestName, vehicleLabel, carrierNameByVehicle, tantoushaName, kaimenPersonName } from '../lib/masterLookup';
 import { isTaikyo } from '../lib/roles';
 import { useSticky, toggleInSet } from '../lib/sticky';
 import { stats, hm, hmShort, departBand, breakdown, midpointBreakdown, FEW } from '../lib/travel';
@@ -52,7 +52,7 @@ export default function TravelScreen() {
     samples
       .filter((x) => !x['積み分け'])
       .forEach((x) => {
-        const k = `${x['池場ID']}|${x['配送先ID']}`;
+        const k = `${x['池場ID']}|${pointKey(masters, x['配送先ID'])}`; // ★11/30 同じ名前の浜（生産者が違う配送先）は1つにまとめる
         if (!m.has(k)) m.set(k, { key: k, ikeba: x['池場ID'], point: x['配送先ID'], list: [] });
         m.get(k).list.push(x);
       });
@@ -122,7 +122,7 @@ export default function TravelScreen() {
             >
               <div>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>
-                  {pondNameOnly(ikebaBaseName(masters, r.ikeba))} → {deliveryDestName(masters, r.point)}
+                  {pondNameDistinct(masters, r.ikeba)} → {deliveryDestName(masters, r.point)}
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginTop: 2 }}>
                   {r.s.n}件{few ? '（参考）' : ''}　ふだんの幅 {hmShort(r.s.q1)}〜{hmShort(r.s.q3)}　最短 {hmShort(r.s.min)}／最長 {hmShort(r.s.max)}

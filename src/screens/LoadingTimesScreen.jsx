@@ -4,7 +4,7 @@ import { useMasters } from '../context/MasterContext';
 import { getLoadingTimes } from '../lib/api';
 import { today, addDays, toDateStr, formatSlashJP } from '../lib/dateUtils';
 import { ErrorMsg, LoadingMsg, EmptyMsg } from '../components/UI';
-import { ikebaBaseName, pondNameOnly, vehicleLabel, carrierNameByVehicle } from '../lib/masterLookup';
+import { pondNameDistinct, vehicleLabel, carrierNameByVehicle } from '../lib/masterLookup';
 import { useSticky, toggleInSet } from '../lib/sticky';
 import { hm, hmShort, FEW } from '../lib/travel';
 import { buildLoading } from '../lib/loadingTimes';
@@ -79,7 +79,7 @@ export default function LoadingTimesScreen() {
           <div key={g.ikebaId} style={{ border: '1px solid var(--c-border)', borderRadius: 12, background: 'var(--c-bg-2)', marginBottom: 12, overflow: 'hidden' }}>
             <button onClick={() => toggleInSet(setOpenIkeba, g.ikebaId)} style={headBtn}>
               <div>
-                <div style={{ fontSize: 17, fontWeight: 700 }}>{pondNameOnly(ikebaBaseName(masters, g.ikebaId))}</div>
+                <div style={{ fontSize: 17, fontWeight: 700 }}>{pondNameDistinct(masters, g.ikebaId)}</div>
                 <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginTop: 2 }}>
                   {g.days.length}日・{g.runs.length}便
                   {g.perTon && `　1tあたり 約${hm(g.perTon.median)}`}

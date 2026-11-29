@@ -7,6 +7,7 @@
 import { minutesBetween, hm } from './travel';
 import { bandOf, buildLoading } from './loadingTimes';
 import { num } from './planUtils';
+import { pointKey } from './masterLookup';
 
 const minOf = (t) => {
   const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
@@ -48,14 +49,15 @@ function pick(sea, all, minN) {
   return null;
 }
 
-const routeKey = (ikeba, point) => `${ikeba}|${point}`;
+// ★11/30 浜は配送先名でまとめる（配送先は海面業者ごとにあり、同じ浜に複数ある）
+const routeKey = (masters, ikeba, point) => `${ikeba}|${pointKey(masters, point)}`;
 
 /**
  * 補正：保存した検討の見込みと、実績（納品完了の便）の差
  *   studies：getArrivalStudies、arrivalRows：getArrivalTimes を enrich したもの
  * 戻り値：{ byRoute: Map(池場|浜 → {n, median}), items: [{…, 差, 使う, 理由}] }
  */
-export function computeCorrections(studies, arrivalRows) {
+export function computeCorrections(studies, arrivalRows, masters) {
   const byPlan = new Map((arrivalRows || []).map((r) => [r['搬入予定ID'], r]));
   const items = [];
   (studies || []).forEach((st) => {
@@ -73,7 +75,7 @@ export function computeCorrections(studies, arrivalRows) {
   });
   const m = new Map();
   items.filter((x) => x.使う).forEach((x) => {
-    const k = routeKey(x.池場ID, x.配送先ID);
+    const k = routeKey(masters, x.池場ID, x.配送先ID);
     if (!m.has(k)) m.set(k, []);
     m.get(k).push(x.差);
   });
@@ -85,7 +87,7 @@ export function computeCorrections(studies, arrivalRows) {
  * 記録から、その池場・その日付のための値をそろえる
  *   hist：{ loadingRuns, travel, arrival（enrich 済み）, studies }
  */
-export function makeModel(hist, ikebaId, date) {
+export function makeModel(hist, ikebaId, date, masters) {
   const ss = seasonStartOf(date || new Date().toISOString().slice(0, 10));
   const inSeason = (d) => String(d) >= ss;
   const gAll = buildLoading(hist.loadingRuns || []).find((g) => g.ikebaId === ikebaId) || null;
@@ -94,12 +96,16 @@ export function makeModel(hist, ikebaId, date) {
   const own = (hist.travel || []).filter((x) => x['池場ID'] === ikebaId && !x['積み分け']);
   const waitOf = (list) =>
     quart(list.map((x) => minutesBetween(x['最後の積込終了'], x['出発'])).filter((d) => d !== null && d >= 0 && d <= 120));
-  const travelOf = (list, point) => quart(list.filter((x) => x['配送先ID'] === point).map((x) => x['所要分']));
+  const travelOf = (list, point) => {
+    const pk = pointKey(masters, point);
+    return quart(list.filter((x) => pointKey(masters, x['配送先ID']) === pk).map((x) => x['所要分']));
+  };
   const ownSea = own.filter((x) => inSeason(x['積込日']));
   const kindOf = (g, label) => g?.start?.kinds?.find((k) => k.label === label)?.s || null;
 
   return {
     ikebaId,
+    masters,
     seasonStart: ss,
     bandsSea: new Map((gSea?.bands || []).map((b) => [b.kg, b.s])),
     bandsAll: new Map((gAll?.bands || []).map((b) => [b.kg, b.s])),
@@ -110,7 +116,7 @@ export function makeModel(hist, ikebaId, date) {
     startUsual: pick(gSea?.start?.all, gAll?.start?.all, SEASON_MIN.start),
     startRain: pick(kindOf(gSea, '雨'), kindOf(gAll, '雨'), SEASON_MIN.start),
     startSnow: pick(kindOf(gSea, '除雪あり'), kindOf(gAll, '除雪あり'), SEASON_MIN.start),
-    corr: computeCorrections(hist.studies, hist.arrival).byRoute,
+    corr: computeCorrections(hist.studies, hist.arrival, masters).byRoute,
   };
 }
 
@@ -212,7 +218,7 @@ export function simulate(model, runs, start) {
     if (ovr > 0) travel = { med: ovr, late: ovr, basis: `入力した${ovr}分` };
     else if (tq) travel = { med: tq.median, late: tq.q3, basis: `${hm(tq.median)}（遅め ${hm(tq.q3)}）／${srcText(tq)}` };
     if (!travel) return { vehicles: vs, depart, departLate, arrive: null, arriveRaw: null, travel: null, corr: null };
-    const c = model.corr.get(routeKey(model.ikebaId, r.配送先ID));
+    const c = model.corr.get(routeKey(model.masters, model.ikebaId, r.配送先ID));
     const corr = c && c.n >= CORR_MIN ? c.median : 0;
     const arriveRaw = depart + travel.med;
     return {

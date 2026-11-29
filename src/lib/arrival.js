@@ -4,6 +4,7 @@
 //   ・当日の変更＝当日になって到着予定を動かした分（プラスは遅らせた）
 import { stats, minutesBetween } from './travel';
 import { snowKind } from './loadingTimes';
+import { pointKey } from './masterLookup';
 
 const minOf = (t) => {
   const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
@@ -78,14 +79,14 @@ export function lateCounts(list) {
 }
 
 /**
- * ルート（池場→浜）×便の順番ごとの「1車目の開始から浜到着まで」
+ * ルート（池場→浜）×便の順番ごとの「1車目の開始から浜到着まで」。浜は配送先名でまとめる（★11/30）
  * 戻り値：[{ key, ikeba, point, rows: [{order, s}] , starts }]
  *   starts … その池場の1車目の積込開始（日ごと）を、区分ごとに中央値にしたもの {全体, 除雪あり, ...}
  */
-export function routeTable(list) {
+export function routeTable(list, masters) {
   const m = new Map();
   list.forEach((x) => {
-    const k = `${x['池場ID']}|${x['配送先ID']}`;
+    const k = `${x['池場ID']}|${pointKey(masters, x['配送先ID'])}`; // ★11/30 同じ名前の浜は1つにまとめる
     if (!m.has(k)) m.set(k, { key: k, ikeba: x['池場ID'], point: x['配送先ID'], list: [] });
     m.get(k).list.push(x);
   });

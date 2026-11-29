@@ -51,6 +51,17 @@ export function originIkebaName(masters, schedule) {
 }
 
 /** 池場名の末尾の（…）を外す。（）が無ければそのまま */
+/**
+ * 池場名の末尾の（ ）を外す。ただし外すと別の池場と同じ名前になるとき（小野田（アイエー）・小野田（グルメ）など）は外さない（★2026-11-30）
+ */
+export function pondNameDistinct(masters, id) {
+  const full = ikebaBaseName(masters, id);
+  const short = pondNameOnly(full);
+  if (short === full) return full;
+  const clash = (masters?.池場 || []).some((p) => String(p['池場ID']) !== String(id) && pondNameOnly(p['池場名']) === short);
+  return clash ? full : short;
+}
+
 export function pondNameOnly(name) {
   const stripped = String(name || '').replace(/\s*[（(][^（）()]*[）)]\s*$/, '');
   return stripped || name || '';
@@ -88,6 +99,16 @@ export function carrierNameByVehicle(masters, vehicleId) {
   if (!v) return '';
   const c = findById(masters?.運送会社, '運送会社ID', v['運送会社ID']);
   return c ? c['略称'] || c['運送会社名'] : v['運送会社ID'] || '';
+}
+
+/**
+ * ルートの浜（★2026-11-30）：配送先は海面業者ごとにあるので、同じ名前の配送先（女川_横浦 など）は同じ浜として扱う。
+ * 運行時間・到着の振返り・到着時刻の検討で、ルートを「池場ID × この値」で分ける
+ */
+export function pointKey(masters, id) {
+  const d = findById(masters?.配送先, '配送先ID', id);
+  const n = d ? String(d['配送先名'] || '').replace(/\s+/g, '') : '';
+  return n || String(id || '');
 }
 
 export function deliveryDestName(masters, id) {
