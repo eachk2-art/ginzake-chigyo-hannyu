@@ -23,8 +23,10 @@ import { useStudyFlags } from '../lib/useStudyFlags';
  *   ・★2026-11-29 縦に長くなったので、上に要点の欄を置き、下の欄は見出しだけの折りたたみにした（開いた状態は覚えておく）。
  *     予定の内容・浜の変更は「予定を直す」（その日・その生産者の予定の編集。管理者）にまとめた
  *   ・中止・取消・完了確認
+ *   ・★2026-11-30 入力の入口をこの画面に1本化（ホーム・一覧の車輌の行もここを開く）。欄を作業の順に
+ *     ①車輌・積込・計量（池場）→ ②出発・途中・浜の入力 → ③中止・取消・完了確認。focusAllocId の車輌は欄を開いて目立たせる
  */
-export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, onOpenArrivalPlan, onReplacePlan }) {
+export default function PlanScreen({ planId, focusAllocId, onClose, onOpenRun, onOpenPondLog, onOpenArrivalPlan, onReplacePlan }) {
   const { auth } = useAuth();
   const { masters } = useMasters();
   const [data, setData] = useState(null);
@@ -79,9 +81,9 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
 
   let deliveryDisabled = '';
   if (!isTaikyo(auth.role)) deliveryDisabled = '閲覧のみです。';
-  else if (inactive) deliveryDisabled = `この納品先は「${state}」のため、現場の入力はできません。`;
+  else if (inactive) deliveryDisabled = `この納品先は「${state}」のため、出発・途中・浜の入力はできません。`;
   else if (locked) deliveryDisabled = 'この納品先は納品完了です。修正が必要な場合は管理者に依頼してください。';
-  else if (noVehicle) deliveryDisabled = '車輌が未定のため、現場の入力はまだできません。先に管理者が車輌を割り当てます。';
+  else if (noVehicle) deliveryDisabled = '車輌が未定のため、出発・途中・浜の入力はまだできません。先に管理者が車輌を割り当てます。';
 
   return (
     <ScreenFrame
@@ -132,7 +134,7 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
         onEdit={() => setEditorOpen(true)}
       />
 
-      <Fold id="alloc" title={`車輌（${(plan['割当'] || []).filter((a) => !isInactiveStatus(a['ステータス'])).length}台）`} defaultOpen>
+      <Fold id="alloc" title={`① 車輌・積込・計量（${(plan['割当'] || []).filter((a) => !isInactiveStatus(a['ステータス'])).length}台）`} defaultOpen forceOpen={!!focusAllocId}>
       <AllocationSection
         key={`a${version}`}
         auth={auth}
@@ -142,10 +144,11 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
         locked={locked}
         onChanged={load}
         onOpenRun={(runId) => onOpenRun(runId, plan['搬入予定ID'])}
+        focusAllocId={focusAllocId}
       />
       </Fold>
 
-      <Fold id="delivery" title="現場（浜）の入力">
+      <Fold id="delivery" title="② 出発・途中・浜の入力（時刻・測定・立会者）">
       <PlanDeliveryForm
         key={`d${version}`}
         auth={auth}
@@ -157,7 +160,7 @@ export default function PlanScreen({ planId, onClose, onOpenRun, onOpenPondLog, 
       />
       </Fold>
 
-      <Fold id="state" title="中止・取消・完了確認">
+      <Fold id="state" title="③ 中止・取消・完了確認">
         <StatePanel key={`s${version}`} auth={auth} plan={plan} locked={locked} noVehicle={noVehicle} onChanged={load} onDeleted={onClose} />
       </Fold>
 
@@ -380,8 +383,12 @@ function SummaryCard({ masters, plan, canEdit, onEdit }) {
 }
 
 /** 見出しだけの折りたたみ（★2026-11-29）。開いた状態は、メニューで別の画面へ移るまで覚えておく */
-function Fold({ id, title, defaultOpen = false, children }) {
+function Fold({ id, title, defaultOpen = false, forceOpen = false, children }) {
   const [open, setOpen] = useSticky(`plan.fold.${id}`, defaultOpen);
+  // ★2026-11-30 車輌を指定して開いたときは、閉じて覚えていても開く
+  useEffect(() => {
+    if (forceOpen) setOpen(true);
+  }, [forceOpen]);
   return (
     <div style={{ marginBottom: 10 }}>
       <button

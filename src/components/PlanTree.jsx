@@ -29,7 +29,6 @@ export default function IkebaCard({
   planOpen,
   onTogglePlan,
   onOpenPlan,
-  onOpenRun,
   onOpenPondLog,
   onOpenBulk,
   onOpenArrivalPlan,
@@ -142,7 +141,6 @@ export default function IkebaCard({
               open={planOpen(p['搬入予定ID'])}
               onToggle={() => onTogglePlan(p['搬入予定ID'])}
               onOpenPlan={onOpenPlan}
-              onOpenRun={onOpenRun}
               onMovePlan={onMovePlan}
               onMoveAlloc={onMoveAlloc}
               moving={moving}
@@ -161,7 +159,7 @@ function planVisibleKg(p) {
     .reduce((s, a) => s + num(a['予定数量kg']), 0);
 }
 
-function PlanRow({ plan, idx, count, masters, taikyo, open, onToggle, onOpenPlan, onOpenRun, onMovePlan, onMoveAlloc, moving }) {
+function PlanRow({ plan, idx, count, masters, taikyo, open, onToggle, onOpenPlan, onMovePlan, onMoveAlloc, moving }) {
   const st = plan['ステータス'];
   const inactive = isInactiveStatus(st);
   const allocs = plan['割当'] || [];
@@ -249,7 +247,8 @@ function PlanRow({ plan, idx, count, masters, taikyo, open, onToggle, onOpenPlan
           {allocs.map((a, i) => (
             <div
               key={a['積込予定ID']}
-              onClick={taikyo && a['運行ID'] ? () => onOpenRun(a['運行ID'], plan['搬入予定ID']) : undefined}
+              // ★2026-11-30 入力の入口は納品先に1本化。車輌の行は、その車輌の欄を開いた納品先の画面へ
+              onClick={taikyo ? () => onOpenPlan(plan['搬入予定ID'], a['積込予定ID']) : undefined}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -257,7 +256,7 @@ function PlanRow({ plan, idx, count, masters, taikyo, open, onToggle, onOpenPlan
                 padding: '10px 12px 10px 28px',
                 borderTop: '1px solid var(--c-border)',
                 background: 'var(--c-warn-bg)',
-                cursor: taikyo && a['運行ID'] ? 'pointer' : 'default',
+                cursor: taikyo ? 'pointer' : 'default',
               }}
             >
               <div style={{ flex: 1 }}>
@@ -284,8 +283,8 @@ function PlanRow({ plan, idx, count, masters, taikyo, open, onToggle, onOpenPlan
                     {a['中止理由メモ'] ? `／${a['中止理由メモ']}` : ''}
                   </div>
                 )}
-                {taikyo && a['運行ID'] && (
-                  <div style={{ fontSize: 13, color: 'var(--c-accent)', marginTop: 4, textAlign: 'right' }}>積込・計量 ›</div>
+                {taikyo && (
+                  <div style={{ fontSize: 13, color: 'var(--c-accent)', marginTop: 4, textAlign: 'right' }}>開く ›</div>
                 )}
               </div>
               {onMoveAlloc && allocs.length > 1 && (
@@ -312,7 +311,7 @@ function PlanRow({ plan, idx, count, masters, taikyo, open, onToggle, onOpenPlan
           {taikyo && (
             <div style={{ padding: '10px 16px 12px 28px', borderTop: '1px solid var(--c-border)', textAlign: 'right' }}>
               <button style={openPlanBtnStyle} onClick={() => onOpenPlan(plan['搬入予定ID'])}>
-                この納品先を開く（車輌・現場・中止） ›
+                この納品先を開く（積込・出発・浜・完了確認） ›
               </button>
             </div>
           )}

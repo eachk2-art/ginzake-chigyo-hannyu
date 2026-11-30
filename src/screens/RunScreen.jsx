@@ -21,7 +21,7 @@ const SMALL_UNIT_KG = 250; // 計量は250kgバケット単位
  * ・積み分け（1台を2つ以上の納品先へ）のときは、計量の1回ごとに「行き先」を選ぶ
  * ・天候・水温・内水面立会者は池場日誌、出発時刻は納品先（現場）の画面で入れる
  */
-export default function RunScreen({ runId, onClose, onOpenPlan, onOpenPondLog }) {
+export default function RunScreen({ runId, fromPlanId, onClose, onOpenPlan, onOpenPondLog }) {
   const { auth } = useAuth();
   const { masters } = useMasters();
   const [run, setRun] = useState(null);
@@ -68,12 +68,13 @@ export default function RunScreen({ runId, onClose, onOpenPlan, onOpenPondLog })
       onReload={load}
       onClose={onClose}
       onOpenPlan={onOpenPlan}
+      fromPlanId={fromPlanId}
       onOpenPondLog={onOpenPondLog}
     />
   );
 }
 
-function RunForm({ auth, masters, run, items, title, loadError, onReload, onClose, onOpenPlan, onOpenPondLog }) {
+function RunForm({ auth, masters, run, items, title, loadError, onReload, onClose, onOpenPlan, onOpenPondLog, fromPlanId }) {
   const allocs = run['割当'] || [];
   const itemOf = (sid) => items.find((s) => s['積込予定ID'] === sid);
   const liveAllocs = allocs.filter((a) => !isInactiveStatus(a['予定状態']));
@@ -245,6 +246,9 @@ function RunForm({ auth, masters, run, items, title, loadError, onReload, onClos
       {allStopped && <div style={noticeStyle}>この車輌は中止（または取消）のため、積込の入力はできません。</div>}
 
       <Section title="この車輌の納品先">
+        <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginBottom: 10, lineHeight: 1.6 }}>
+          この画面は積込・計量だけです。出発時刻・中間地点・浜到着などは、納品先の画面の「② 出発・途中・浜の入力」で入れます。
+        </div>
         {dests.map(({ a, it, target }) => (
           <div key={a['積込予定ID']} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <div style={{ fontSize: 14, lineHeight: 1.6 }}>
@@ -257,8 +261,9 @@ function RunForm({ auth, masters, run, items, title, loadError, onReload, onClos
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
               {it && <StatusBadge status={it['ステータス']} />}
-              <button style={smallBtnStyle} onClick={() => onOpenPlan(a['搬入予定ID'])}>
-                納品先 ›
+              {/* ★2026-11-30 来た納品先へは、新しく開かずに戻る */}
+              <button style={smallBtnStyle} onClick={() => (a['搬入予定ID'] === fromPlanId ? onClose() : onOpenPlan(a['搬入予定ID']))}>
+                {a['搬入予定ID'] === fromPlanId ? '‹ 納品先へ戻る' : '納品先 ›'}
               </button>
             </div>
           </div>

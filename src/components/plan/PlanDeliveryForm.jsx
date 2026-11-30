@@ -126,7 +126,7 @@ export default function PlanDeliveryForm({ auth, masters, plan, runs, disabledRe
   }
 
   return (
-    <Section title="現場（浜）の入力">
+    <Section title="出発・途中・浜の入力">
       {disabledReason && (
         <div style={{ fontSize: 14, color: 'var(--c-warn)', marginBottom: 12, lineHeight: 1.6 }}>{disabledReason}</div>
       )}
@@ -151,6 +151,7 @@ export default function PlanDeliveryForm({ auth, masters, plan, runs, disabledRe
       <Field label="搬入日">
         <input type="date" value={form.搬入日} disabled={disabled} onChange={(e) => set('搬入日', e.target.value)} style={inputStyle} />
       </Field>
+      <SubHead>池場を出る</SubHead>
       {/* ★2026-11-27：時刻は代表の車輌に聞いて、この納品先に1回入れる（全部の車輌に効く。ずれた車だけ「車ごとの入力」で直す） */}
       {allocs.length > 1 && (
         <Field label="代表の車輌（時刻を聞く車）">
@@ -165,6 +166,7 @@ export default function PlanDeliveryForm({ auth, masters, plan, runs, disabledRe
         </Field>
       )}
       <TimeField label="出発時刻（池場を出た時刻）" value={form.出発時刻} disabled={disabled} onChange={(v) => set('出発時刻', v)} />
+      <SubHead>途中</SubHead>
       {/* ★2026-11-27 中間地点①〜③：最初は閉じておき、ボタンで開く。閉じているときは入力済みの分だけ1行で出す */}
       <div style={{ marginBottom: 16 }}>
         <button
@@ -214,6 +216,7 @@ export default function PlanDeliveryForm({ auth, masters, plan, runs, disabledRe
             );
           })}
       </div>
+      <SubHead>浜</SubHead>
       <YesNoField label="到着確認" value={form.到着確認} disabled={disabled} onChange={(v) => set('到着確認', v)} />
       <TimeField label="浜到着時刻" value={form.浜到着時刻} disabled={disabled} onChange={(v) => set('浜到着時刻', v)} />
       <TimeField label="作業開始時刻" value={form.作業開始時刻} disabled={disabled} onChange={(v) => set('作業開始時刻', v)} />
@@ -290,10 +293,19 @@ export default function PlanDeliveryForm({ auth, masters, plan, runs, disabledRe
       {!disabled && (
         <div style={{ marginBottom: 10 }}>
           <BusyButton onClick={save} done={isSaved && !!plan['搬入日']}>
-            現場の入力を保存
+            出発・途中・浜の入力を保存
           </BusyButton>
         </div>
       )}
     </Section>
+  );
+}
+
+/** 小見出し（★2026-11-30 作業の順：池場を出る → 途中 → 浜） */
+function SubHead({ children }) {
+  return (
+    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--c-accent)', borderBottom: '1px solid var(--c-border)', padding: '6px 0 4px', margin: '6px 0 12px' }}>
+      {children}
+    </div>
   );
 }

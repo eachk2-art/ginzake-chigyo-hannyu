@@ -89,8 +89,9 @@ function MainShell() {
   const admin = isAdmin(auth.role);
 
   const nav = {
-    openPlan: (planId) => taikyo && push({ screen: 'plan', planId }),
-    openRun: (runId) => taikyo && push({ screen: 'run', runId }),
+    // ★2026-11-30 入口は納品先に1本化。focusAllocId があれば、その車輌の欄を開いて見せる
+    openPlan: (planId, focusAllocId) => taikyo && push({ screen: 'plan', planId, focusAllocId: focusAllocId || '' }),
+    openRun: (runId, fromPlanId) => taikyo && push({ screen: 'run', runId, fromPlanId: fromPlanId || '' }),
     openPondLog: (date, ikebaId) => taikyo && push({ screen: 'pondLog', date, ikebaId }),
     openBulk: (date, ikebaId) => admin && push({ screen: 'bulk', date, ikebaId }),
     openCreate: (initial) => taikyo && push({ screen: 'create', initial: initial || null }),
@@ -119,6 +120,7 @@ function MainShell() {
         <PlanScreen
           key={route.planId}
           planId={route.planId}
+          focusAllocId={route.focusAllocId}
           onClose={pop}
           onOpenRun={nav.openRun}
           onOpenPondLog={nav.openPondLog}
@@ -127,7 +129,14 @@ function MainShell() {
         />
       )}
       {s === 'run' && taikyo && (
-        <RunScreen key={route.runId} runId={route.runId} onClose={pop} onOpenPlan={nav.openPlan} onOpenPondLog={nav.openPondLog} />
+        <RunScreen
+          key={route.runId}
+          runId={route.runId}
+          fromPlanId={route.fromPlanId}
+          onClose={pop}
+          onOpenPlan={nav.openPlan}
+          onOpenPondLog={nav.openPondLog}
+        />
       )}
       {s === 'pondLog' && taikyo && (
         <PondLogScreen key={`${route.date}|${route.ikebaId}`} date={route.date} ikebaId={route.ikebaId} onClose={pop} onOpenPlan={nav.openPlan} />

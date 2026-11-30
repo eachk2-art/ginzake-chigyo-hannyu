@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StatusBadge, ErrorMsg } from '../UI';
 import BusyButton from '../BusyButton';
 import TimeField from '../TimeField';
@@ -22,7 +22,7 @@ import { num, kgText, isInactiveStatus, representativeId, waypointLabel } from '
  * ・並べ替え、この車だけ中止、車ごとの入力（車輌の水温・時刻の上書き）：太協・管理者
  * ・中止の取り消し：管理者
  */
-export default function AllocationSection({ auth, masters, plan, runs, locked, onChanged, onOpenRun }) {
+export default function AllocationSection({ auth, masters, plan, runs, locked, onChanged, onOpenRun, focusAllocId }) {
   const admin = isAdmin(auth.role);
   const taikyo = isTaikyo(auth.role);
   const planInactive = isInactiveStatus(plan['予定状態']); // 親が取消・中止
@@ -90,6 +90,7 @@ export default function AllocationSection({ auth, masters, plan, runs, locked, o
           planInactive={planInactive}
           onChanged={onChanged}
           onOpenRun={onOpenRun}
+          focused={!!focusAllocId && focusAllocId === a['積込予定ID']}
           orderButtons={
             taikyo && allocs.length > 1 ? (
               <>
@@ -126,7 +127,12 @@ export default function AllocationSection({ auth, masters, plan, runs, locked, o
   );
 }
 
-function AllocationCard({ auth, masters, plan, alloc, run, locked, planInactive, onChanged, onOpenRun, orderButtons }) {
+function AllocationCard({ auth, masters, plan, alloc, run, locked, planInactive, onChanged, onOpenRun, orderButtons, focused }) {
+  // ★2026-11-30 ホーム・一覧の車輌の行から来たとき：その車輌を目立たせて、見える所までスクロールする
+  const cardRef = useRef(null);
+  useEffect(() => {
+    if (focused && cardRef.current) cardRef.current.scrollIntoView({ block: 'center' });
+  }, [focused]);
   const admin = isAdmin(auth.role);
   const taikyo = isTaikyo(auth.role);
   const [panel, setPanel] = useState(''); // '' | 'car' | 'edit' | 'stop'
@@ -164,7 +170,16 @@ function AllocationCard({ auth, masters, plan, alloc, run, locked, planInactive,
   }
 
   return (
-    <div style={{ border: '1px solid var(--c-border-2)', borderRadius: 10, padding: 12, marginBottom: 10, background: 'var(--c-bg)' }}>
+    <div
+      ref={cardRef}
+      style={{
+        border: focused ? '2px solid var(--c-accent)' : '1px solid var(--c-border-2)',
+        borderRadius: 10,
+        padding: focused ? 11 : 12,
+        marginBottom: 10,
+        background: 'var(--c-bg)',
+      }}
+    >
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <div style={{ flex: 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
