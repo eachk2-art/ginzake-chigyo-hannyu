@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useMasters } from '../context/MasterContext';
-import { getPlanTree, getLastUpdated } from '../lib/api';
+import { getPlanTree, getLastUpdated, reorderPlans, reorderAllocations } from '../lib/api';
 import { today, addDays, toDateStr, formatJP, formatDateTimeJP } from '../lib/dateUtils';
 import { ErrorMsg, LoadingMsg, EmptyMsg } from '../components/UI';
 import CalendarPopup from '../components/CalendarPopup';
@@ -9,15 +9,18 @@ import IkebaCard from '../components/PlanTree';
 import { useSticky, toggleInSet } from '../lib/sticky';
 import { ikebaOrderIndex } from '../lib/planUtils';
 import { useStudyFlags } from '../lib/useStudyFlags';
-import { isTaikyo } from '../lib/roles';
+import { isTaikyo, isAdmin } from '../lib/roles';
 
 /**
  * ホーム（★2026-11-24 親子方式）：1日分を「池場（池場日誌） → 親（海面業者・浜） → 車輌」で表示する
  * nav：{ openPlan, openRun, openPondLog, openBulk }（App から渡す画面遷移）
+ * ・並べ替え（★2026-11-30 積込予定一覧と同じ）：納品先（親）の積込順は管理者、納品先の中の車輌は太協も可
  */
 export default function HomeScreen({ nav }) {
   const { auth } = useAuth();
   const { masters } = useMasters();
+  const canReorderPlan = isAdmin(auth.role);
+  const canReorderAlloc = isTaikyo(auth.role);
 
   const [dateStr, setDateStr] = useSticky('home.date', () => toDateStr(today()));
   const selectedDate = new Date(dateStr.replace(/-/g, '/'));
@@ -50,6 +53,43 @@ export default function HomeScreen({ nav }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // ★2026-11-30 並べ替え（積込予定一覧と同じ）。読み直しのあいだも画面は消さない
+  const [orderError, setOrderError] = useState('');
+  const [moving, setMoving] = useState(false);
+
+  async function runReorder(fn) {
+    setOrderError('');
+    setMoving(true);
+    try {
+      await fn();
+      const t = await getPlanTree(auth, { dateFrom: dateStr, dateTo: dateStr, groupVisible: true });
+      setTree(t);
+      loadLastUpdated();
+    } catch (e) {
+      setOrderError(e.message);
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  function movePlan(node, index, dir) {
+    const plans = node['親'];
+    const target = index + dir;
+    if (target < 0 || target >= plans.length || moving) return;
+    const ids = plans.map((p) => p['搬入予定ID']);
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    runReorder(() => reorderPlans(auth, dateStr, node['池場ID'], ids));
+  }
+
+  function moveAlloc(plan, index, dir) {
+    const allocs = plan['割当'] || [];
+    const target = index + dir;
+    if (target < 0 || target >= allocs.length || moving) return;
+    const ids = allocs.map((a) => a['積込予定ID']);
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    runReorder(() => reorderAllocations(auth, plan['搬入予定ID'], ids));
+  }
 
   useEffect(() => {
     loadLastUpdated();
@@ -110,6 +150,7 @@ export default function HomeScreen({ nav }) {
 
       <div style={{ padding: '10px 16px' }}>
         {error && <ErrorMsg message={`予定の取得に失敗しました：${error}`} onRetry={load} />}
+        {orderError && <ErrorMsg message={`並べ替えに失敗しました：${orderError}`} />}
         {!error && tree === null && <LoadingMsg>予定を読み込んでいます…</LoadingMsg>}
         {!error && tree && ikebaList.length === 0 && <EmptyMsg>この日の予定はありません</EmptyMsg>}
         {!error &&
@@ -130,6 +171,9 @@ export default function HomeScreen({ nav }) {
               onOpenArrivalPlan={nav.openArrivalPlan}
               studyFlag={studyFlags.get(`${dateStr}|${node['池場ID']}`)}
               onOpenBulk={nav.openBulk}
+              onMovePlan={canReorderPlan ? (i, dir) => movePlan(node, i, dir) : undefined}
+              onMoveAlloc={canReorderAlloc ? moveAlloc : undefined}
+              moving={moving}
             />
           ))}
       </div>
