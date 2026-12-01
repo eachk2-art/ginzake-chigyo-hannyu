@@ -8,6 +8,7 @@ import { Field, inputStyle, smallBtnStyle } from '../components/FormParts';
 import { num } from '../lib/planUtils';
 import { pondNameOnly } from '../lib/masterLookup';
 import { useSticky } from '../lib/sticky';
+import AllocStudy from '../components/season/AllocStudy';
 import {
   cellKey,
   lineKey,
@@ -28,6 +29,7 @@ const DEFAULT_SEASON = '2026年秋';
  * ・生産者の行：割り振り。下に小さく「予定に入れた数量」（搬入予定の合計）を出す
  * ・右：生産者ごとの合計・ワクチン本数（250kgに1本）・搬入目標
  * ・下：池場ごとの割り振りの小計と残り
+ * ・★2026-12-01 タブ「配分の検討」：生簀・チェック・そろえる組から配分の案を作り、採用すると割り振りに入る
  */
 export default function SeasonPlanScreen() {
   const { auth } = useAuth();
@@ -42,9 +44,12 @@ export default function SeasonPlanScreen() {
   const [saveError, setSaveError] = useState('');
   const [addIkeba, setAddIkeba] = useState('');
   const [addOrigin, setAddOrigin] = useState('');
+  const [tab, setTab] = useSticky('season.tab', 'plan'); // ★2026-12-01 'plan'（割り振り）| 'study'（配分の検討）
+  const [targetOverride, setTargetOverride] = useState({}); // 配分の検討で保存した目標（マスタを読み直すまで）
+  const [adoptNotice, setAdoptNotice] = useState('');
 
   const range = useMemo(() => seasonRange(masters, season), [masters, season]);
-  const targets = useMemo(() => seasonTargets(masters, season), [masters, season]);
+  const targets = useMemo(() => ({ ...seasonTargets(masters, season), ...targetOverride }), [masters, season, targetOverride]);
 
   const load = useCallback(async () => {
     setError('');
@@ -59,6 +64,7 @@ export default function SeasonPlanScreen() {
       setValues(v);
       setSavedSnap(JSON.stringify(v));
       setExtraLines([]);
+      setAdoptNotice('');
     } catch (e) {
       setError(e.message);
     }
@@ -174,10 +180,61 @@ export default function SeasonPlanScreen() {
         数量の単位は t です。
       </div>
 
+      {/* ★2026-12-01 タブ */}
+      <div style={{ display: 'flex', gap: 6, margin: '0 4px 12px' }}>
+        {[
+          ['plan', '割り振り'],
+          ['study', '配分の検討'],
+        ].map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setTab(k)}
+            style={{
+              padding: '8px 18px',
+              borderRadius: 999,
+              border: '1px solid var(--c-accent)',
+              background: tab === k ? 'var(--c-accent)' : 'transparent',
+              color: tab === k ? '#03202e' : 'var(--c-text)',
+              fontSize: 15,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {error && <ErrorMsg message={`読み込みに失敗しました：${error}`} onRetry={load} />}
+      {adoptNotice && tab === 'plan' && (
+        <div style={{ border: '1px solid var(--c-accent)', borderRadius: 10, padding: '8px 12px', margin: '0 4px 10px', fontSize: 14, color: 'var(--c-accent)' }}>
+          {adoptNotice}
+        </div>
+      )}
+      {data && tab === 'study' && (
+        <AllocStudy
+          auth={auth}
+          masters={masters}
+          season={season}
+          range={range}
+          lines={lines}
+          values={values}
+          setCell={setCell}
+          onTargetsSaved={(t) => setTargetOverride((x) => ({ ...x, ...t }))}
+          onAdopt={(cells) => {
+            setValues((v) => {
+              const n = { ...v };
+              Object.entries(cells).forEach(([k, kg]) => (n[k] = kg > 0 ? String(Math.round(kg / 10) / 100) : ''));
+              return n;
+            });
+            setAdoptNotice('配分の案を入れました。内容を確かめて「保存」を押してください（まだ保存されていません）。');
+            setTab('plan');
+          }}
+        />
+      )}
       {!error && !data && <LoadingMsg>読み込んでいます…</LoadingMsg>}
 
-      {data && (
+      {data && tab === 'plan' && (
         <>
           <div style={{ overflowX: 'auto', border: '1px solid var(--c-border)', borderRadius: 10 }}>
             <table style={{ borderCollapse: 'collapse', fontSize: 13 }}>

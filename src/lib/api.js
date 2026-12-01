@@ -186,6 +186,14 @@ export const getSeasonPlan = (auth, season, dateFrom, dateTo) =>
 /** rows：[{海面業者ID（空＝池場の出荷予定）, 池場ID, 由来池場ID, 予定数量kg}]（シーズンの表の最終形） */
 export const saveSeasonPlan = (auth, season, rows) => callAction('saveSeasonPlan', { season, rows }, auth);
 
+// ---- 配分の検討（★2026-12-01、太協・管理者） ----
+/** 条件・保存した案・固定する分（dateFrom〜dateTo の実績と登録済みの予定） */
+export const getAllocSetup = (auth, season, dateFrom, dateTo) => callAction('getAllocSetup', { season, dateFrom, dateTo }, auth);
+/** setup：{ ikesu, checks, groups, fixedMode }。生簀の合計は搬入目標マスタの目標に入る */
+export const saveAllocSetup = (auth, season, setup) => callAction('saveAllocSetup', { season, setup }, auth);
+export const saveAllocCase = (auth, season, name, note, data) => callAction('saveAllocCase', { season, name, note, data }, auth);
+export const deleteAllocCase = (auth, caseId) => callAction('deleteAllocCase', { caseId }, auth);
+
 // ---- 積込・搬入の全記録（★2026-11-26、太協・管理者。運賃は管理者だけ） ----
 export const getRecords = (auth, dateFrom, dateTo) => callAction('getRecords', { dateFrom, dateTo }, auth);
 
